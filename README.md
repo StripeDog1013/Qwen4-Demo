@@ -130,7 +130,7 @@ uv run --locked python -m unittest discover -s tests -v
 
 CUDA 版を同期済みなら `uv run --no-sync python -m unittest discover -s tests -v` でテストします。GPU を認識すると CPU と模擬 HTTP 応答のテストに加えて、CUDA 上で 00・02・03 を実行し、学習で損失が下がることを確認します。GPU を認識しない場合は CUDA テストだけがスキップされます。
 
-[GitHub Actions](.github/workflows/tests.yml) には macOS・Ubuntu・Windows の CPU テストと、Ubuntu・Windows の CUDA 版2種類の依存解決チェックを設定しています。作成時に Apple Silicon の CPU・MPS で 00・02・03、同じ Mac で 01 の取得と再利用を確認しました。Windows・Ubuntu 向けは uv の dry-run で CPU・CUDA 12.6・13.0 の選択を確認しました。Windows・Ubuntu・CUDA 実機および大規模モデルのサーバー推論は未検証です。
+[GitHub Actions](.github/workflows/tests.yml) には macOS・Ubuntu・Windows の CPU テストと、Ubuntu・Windows の CUDA 版2種類の依存解決チェックを設定しています。Apple Silicon の CPU・MPS で 00・02・03、同じ Mac で 01 の取得と再利用を確認しました。04 はローカルの llama.cpp で Qwen4 の4段階の推論設定のテンプレート展開と、既定の off での回答生成を確認しました。Windows・Ubuntu 向けは uv の dry-run で CPU・CUDA 12.6・13.0 の選択を確認しました。Windows・Ubuntu・CUDA 実機での実行は未検証です。
 
 共通処理は [デバイス選択](src/qwen4_demo/device.py)、[小型モデルの構成](src/qwen4_demo/tiny.py)、[推論リクエスト](src/qwen4_demo/chat.py) に分けています。章立てと環境管理は [hf-learning](https://github.com/StripeDog1013/hf-learning) と [pointcloud-llm-learning](https://github.com/StripeDog1013/pointcloud-llm-learning) を参考にしました。
 

@@ -85,6 +85,16 @@ class LocalTests(unittest.TestCase):
 
 @patch("qwen4_demo.chat.httpx.post")
 class ChatTests(unittest.TestCase):
+    def test_thinking_settings(self, post):
+        post.return_value = response("回答")
+        for effort in ("off", "low", "high", "xhigh"):
+            with self.subTest(effort=effort):
+                args = [] if effort == "off" else ["--effort", effort]
+                run_chapter(4, *args)
+                settings = post.call_args.kwargs["json"]["chat_template_kwargs"]
+                self.assertEqual(settings["reasoning_effort"], effort)
+                self.assertIs(settings["enable_thinking"], effort != "off")
+
     def test_previews(self, post):
         for chapter in range(4, 9):
             with self.subTest(chapter=chapter):

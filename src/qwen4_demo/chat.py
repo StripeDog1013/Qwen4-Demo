@@ -26,7 +26,11 @@ def chat(messages, args, *, effort="off", tools=None):
         "model": os.getenv("QWEN_MODEL", "qwen4"),
         "messages": messages.copy(),
         "max_tokens": args.max_tokens,
-        "chat_template_kwargs": {"reasoning_effort": effort},
+        # llama.cpp が補う enable_thinking の既定値と Qwen4 の off が衝突するのを防ぐ。
+        "chat_template_kwargs": {
+            "reasoning_effort": effort,
+            "enable_thinking": effort != "off",
+        },
         "temperature": 0,
         "stream": False,
     }
