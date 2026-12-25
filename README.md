@@ -1,0 +1,122 @@
+# Qwen4-Demo
+
+[Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) を題材に、文章がトークンになり、モデルが次のトークンを予測し、その予測がアプリで使われるまでを追う日本語の実験集です。
+
+**手元のMacやUbuntuでまず動かすなら、00 → 02 → 03 の順がおすすめです。** 依存パッケージを入れた後はオフラインで実行できます。02・03では Transformers の Qwen4 MoE 実装を4層に縮小し、ランダムな重みから始めます。公開済みの学習済みモデルで回答を生成するのは04以降です。
+
+## まず動かす
+
+[uv](https://docs.astral.sh/uv/getting-started/installation/) を用意し、リポジトリのルートで実行します。Python 3.12 と全章共通の環境を uv が用意します。
+
+### Apple Silicon Mac / Ubuntu x86_64 CPU
+
+```sh
+uv sync --locked
+uv run --locked python 00_env_check/src/env_check.py
+uv run --locked python 02_architecture/src/inspect_model.py
+uv run --locked python 03_training/src/train.py
+```
+
+Mac は MPS が利用できる場合に自動選択します。00 で `MPS tensor OK` または `CPU tensor OK`、02 で4層の選択回数、03 で「空の色は → 青」などの予測を確認します。02・03 で高速化用のカーネルがないと表示されても、PyTorch の標準実装で続行できます。
+
+### Ubuntu x86_64 / NVIDIA CUDA 12.6
+
+CUDA 12.6 版の PyTorch に対応する GPU とドライバーが必要です。`nvidia-smi` で GPU を確認してから進みます。
+
+```sh
+uv sync --locked --no-group cpu --group cu126
+uv run --no-sync python 00_env_check/src/env_check.py --device cuda
+uv run --no-sync python 02_architecture/src/inspect_model.py --device cuda
+uv run --no-sync python 03_training/src/train.py --device cuda
+```
+
+`CUDA tensor OK` を確認します。**CUDA 環境のまま各章を実行するときは、以降の `uv run --locked` を `uv run --no-sync` に置き換えてください。** 通常の `uv sync --locked` や `uv run --locked` は Ubuntu では CPU 版に戻ります。
+
+## 教材一覧
+
+各章の README には実行例と結果の見方があります。コマンドはすべてリポジトリのルートから実行します。
+
+| 章 | 実験 | 必要なもの |
+| --- | --- | --- |
+| [00 環境確認](00_env_check/README.md) | 行列積と逆伝播で実行デバイスを確認 | 共通環境 |
+| [01 トークナイザー](01_tokenizer/README.md) | 日本語の分割と会話テンプレートを比較 | 初回のみ設定と語彙をダウンロード |
+| [02 モデル構造](02_architecture/README.md) | Gated DeltaNet、QSA、PLE と MoE の経路を観察 | 共通環境 |
+| [03 学習](03_training/README.md) | 4文を使い、最後の1文字を予測 | 共通環境 |
+| [04 チャット](04_chat/README.md) | 履歴を使う対話と推論設定 | テキスト推論 |
+| [05 評価](05_evaluation/README.md) | 正答数・生成量・所要時間を JSONL で比較 | テキスト推論 |
+| [06 RAG](06_rag/README.md) | 同梱の施設案内を検索して出典付きで回答 | テキスト推論 |
+| [07 画像理解](07_vision/README.md) | 図形の色・位置を質問 | 画像対応の推論 |
+| [08 ツール呼び出し](08_tool_calling/README.md) | 在庫照会を検証して結果をモデルに返す | 関数呼び出し対応の推論 |
+
+04〜08 は **`--preview` を付けるとサーバーなしで実行** できます。送信予定の JSON を表示するだけで、回答は生成しません。
+
+```sh
+uv run --locked python 01_tokenizer/src/tokenize_chat.py
+uv run --locked python 04_chat/src/chat.py --preview
+uv run --locked python 06_rag/src/ask.py --preview
+```
+
+## 04〜08 で学習済み Qwen4 を使う
+
+クライアントは OpenAI 互換の Chat Completions API を使います。既定の宛先は `http://127.0.0.1:8080/v1`、モデル名は `qwen4` です。以下のいずれかでサーバーを準備します。
+
+### 手元で llama.cpp を起動する
+
+[GGUF 配布ファイル](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/main) の Q4_K_M は分割ファイルの合計で約33 GB です。画像用の投影モデル、推論用のメモリやキャッシュも必要です。MoE で毎回使う専門家が一部でも、重み全体を保持するための容量は別に必要です。24 GB 前後の Mac ではまず小型実験か別マシンのサーバーを利用してください。
+
+Qwen4 対応の [llama.cpp](https://github.com/ggml-org/llama.cpp) を用意します。Mac では Homebrew でインストールできます。
+
+```sh
+brew install llama.cpp
+```
+
+Ubuntu では別の作業ディレクトリでビルドできます。CUDA 版には nvcc を含む CUDA Toolkit も必要です。CPU だけで動かす場合は `-DGGML_CUDA=OFF` に変更します。
+
+```sh
+sudo apt-get install -y build-essential cmake git libcurl4-openssl-dev
+git clone --depth 1 https://github.com/ggml-org/llama.cpp.git
+cd llama.cpp
+cmake -S . -B build -DGGML_CUDA=ON
+cmake --build build --config Release -j 4 --target llama-server
+export PATH="$PWD/build/bin:$PATH"
+```
+
+サーバー用のターミナルで次を実行します。初回は重みを取得します。PyTorch の `cu126` グループとは独立に、llama.cpp 側のビルドと起動設定で GPU が決まります。
+
+```sh
+llama-server -hf ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M \
+  --alias qwen4 --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl auto
+```
+
+CPU のみなら `-ngl 0` を指定します。起動ログで Metal / CUDA への配置と、07 を使う場合は画像用の mmproj の読み込みを確認します。自動取得されない場合は配布ページの `mmproj-Qwen4-35B-A3B-Q8_0.gguf` を取得し、起動引数に `--mmproj ファイルのパス` を追加してください。
+
+### 別のサーバーを使う
+
+たとえば Ubuntu の GPU マシンで上のサーバーを起動し、Mac から SSH ポート転送で接続できます。`user@gpu-host` は接続先に変更し、このターミナルは開いたままにします。
+
+```sh
+ssh -N -L 8080:127.0.0.1:8080 user@gpu-host
+```
+
+別の OpenAI 互換環境に合わせる場合は環境変数 `QWEN_BASE_URL`（末尾に `/v1` を含める）、`QWEN_MODEL`、必要に応じて `QWEN_API_KEY` を設定します。質問・資料・画像はその宛先に送信されます。モデル名、画像やツールの対応状況、`chat_template_kwargs.reasoning_effort` の扱いはサーバーごとに確認してください。
+
+### 接続を試す
+
+別のターミナルでリポジトリのルートに移動します。既定のローカル接続なら次でモデル名と回答を確認できます。
+
+```sh
+curl -fsS http://127.0.0.1:8080/v1/models
+uv run --locked python 04_chat/src/chat.py "日本語で一言、自己紹介してください。"
+```
+
+## テストと実装
+
+```sh
+uv run --locked python -m unittest discover -s tests -v
+```
+
+テストは CPU の小型モデルと模擬 HTTP 応答を使います。[GitHub Actions](.github/workflows/tests.yml) では macOS と Ubuntu でテストし、Ubuntu で CUDA 版の依存解決も確認します。作成時に Apple Silicon の CPU・MPS で 00・02・03、同じ Mac で 01 の取得と再利用を確認しました。Ubuntu の CPU・CUDA 版は uv の dry-run まで確認しています。実機での Ubuntu・CUDA 実行と、学習済みの大規模モデルを使ったサーバー推論は未検証です。
+
+共通処理は [デバイス選択](src/qwen4_demo/device.py)、[小型モデルの構成](src/qwen4_demo/tiny.py)、[推論リクエスト](src/qwen4_demo/chat.py) に分けています。章立てと環境管理は [hf-learning](https://github.com/StripeDog1013/hf-learning) と [pointcloud-llm-learning](https://github.com/StripeDog1013/pointcloud-llm-learning) を参考にしました。
+
+モデルの詳細は [Qwen4 MoE の実装資料](https://huggingface.co/docs/transformers/model_doc/qwen4_moe)、[アーキテクチャ解説](https://huggingface.co/blog/qwen4)、[llama.cpp のサーバー設定](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) を参照してください。

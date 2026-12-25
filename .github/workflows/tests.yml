@@ -1,0 +1,24 @@
+name: Chapter tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  cpu:
+    strategy:
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.14.0"
+      - run: uv sync --locked
+      - run: uv run --locked python -m unittest discover -s tests -v
+        env:
+          HF_HUB_OFFLINE: "1"
+      - if: runner.os == 'Linux'
+        run: uv sync --locked --dry-run --no-group cpu --group cu126
