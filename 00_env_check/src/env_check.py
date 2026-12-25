@@ -15,12 +15,17 @@ def main():
     print(
         "CUDA build",
         torch.version.cuda,
+        "CUDA available",
+        torch.cuda.is_available(),
         "MPS available",
         torch.backends.mps.is_available(),
     )
     args = parse_device(argparse.ArgumentParser(description=__doc__))
     if args.device == "cuda":
-        print(torch.cuda.get_device_name())
+        gpu = torch.cuda.get_device_properties(0)
+        print(
+            f"{gpu.name} / {gpu.total_memory / 2**30:.1f} GiB / sm_{gpu.major}{gpu.minor}"
+        )
     x = torch.ones(2, 2, device=args.device, requires_grad=True)
     (x @ x).sum().backward()
     torch.testing.assert_close(x.grad, torch.full_like(x, 4))

@@ -18,16 +18,22 @@ dependencies = [
 [dependency-groups]
 cpu = ["torch"]
 cu126 = ["torch"]
+cu130 = ["torch"]
 
 [tool.uv]
 default-groups = ["cpu"]
-conflicts = [[{ group = "cpu" }, { group = "cu126" }]]
-environments = ["sys_platform == 'darwin' and platform_machine == 'arm64'", "sys_platform == 'linux' and platform_machine == 'x86_64'"]
+conflicts = [[{ group = "cpu" }, { group = "cu126" }, { group = "cu130" }]]
+environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+]
 
 [tool.uv.sources]
 torch = [
-    { index = "pytorch-cpu", group = "cpu", marker = "sys_platform == 'linux'" },
-    { index = "pytorch-cu126", group = "cu126", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cpu", group = "cpu", marker = "sys_platform != 'darwin'" },
+    { index = "pytorch-cu126", group = "cu126", marker = "sys_platform != 'darwin'" },
+    { index = "pytorch-cu130", group = "cu130", marker = "sys_platform != 'darwin'" },
 ]
 
 [[tool.uv.index]]
@@ -38,4 +44,9 @@ explicit = true
 [[tool.uv.index]]
 name = "pytorch-cu126"
 url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true

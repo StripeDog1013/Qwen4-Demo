@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
+import torch
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,12 @@ class LocalTests(unittest.TestCase):
     def test_cpu(self):
         self.assertIn("CPU tensor OK", run_chapter(0, "--device", "cpu"))
 
+    @unittest.skipUnless(torch.cuda.is_available(), "CUDA GPU が必要です")
+    def test_cuda(self):
+        self.assertIn("CUDA tensor OK", run_chapter(0, "--device", "cuda"))
+        self.assertIn("device cuda", run_chapter(2, "--device", "cuda"))
+        self.check_training("cuda")
+
     def test_tokenizer_download_scope(self):
         with (
             patch(
@@ -65,7 +72,11 @@ class LocalTests(unittest.TestCase):
         self.assertIn("PLE", out)
 
     def test_loss_decreases(self):
-        out = run_chapter(3, "--device", "cpu", "--steps", "10")
+        self.check_training("cpu")
+
+    def check_training(self, device):
+        out = run_chapter(3, "--device", device, "--steps", "10")
+        self.assertIn(f"device {device}", out)
         losses = [
             float(line.split("=")[-1]) for line in out.splitlines() if "loss=" in line
         ]
@@ -98,9 +109,13 @@ class ChatTests(unittest.TestCase):
     def test_evaluation(self, post):
         post.side_effect = [response(x) for x in ("391", "1000", "47個")]
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "results.jsonl"
+            path = Path(tmp) / "日本語 データ" / "結果.jsonl"
             run_chapter(5, "--efforts", "off", "--output", str(path))
-            rows = [json.loads(line) for line in path.read_text().splitlines()]
+            rows = [
+                json.loads(line)
+                for line in path.read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(rows[2]["answer"], "47個")
             self.assertEqual([row["correct"] for row in rows], [True, True, False])
             self.assertEqual(rows[0]["tokens"], 10)
 

@@ -9,7 +9,7 @@ jobs:
   cpu:
     strategy:
       matrix:
-        os: [macos-15, ubuntu-24.04]
+        os: [macos-15, ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -20,5 +20,7 @@ jobs:
       - run: uv run --locked python -m unittest discover -s tests -v
         env:
           HF_HUB_OFFLINE: "1"
-      - if: runner.os == 'Linux'
+      - if: runner.os != 'macOS'
         run: uv sync --locked --dry-run --no-group cpu --group cu126
+      - if: runner.os != 'macOS'
+        run: uv sync --locked --dry-run --no-group cpu --group cu130

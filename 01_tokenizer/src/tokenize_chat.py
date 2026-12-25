@@ -23,7 +23,9 @@ def main():
         local_files_only=args.offline,
     )
     root = Path(path)
-    config = json.loads((root / "config.json").read_text())["text_config"]
+    config = json.loads((root / "config.json").read_text(encoding="utf-8"))[
+        "text_config"
+    ]
     print(
         f"{REPO} / {config['num_hidden_layers']} 層 / "
         f"各トークンで {config['num_experts_per_tok']} / {config['num_experts']} experts"

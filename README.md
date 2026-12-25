@@ -2,13 +2,13 @@
 
 [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) を題材に、文章がトークンになり、モデルが次のトークンを予測し、その予測がアプリで使われるまでを追う日本語の実験集です。
 
-**手元のMacやUbuntuでまず動かすなら、00 → 02 → 03 の順がおすすめです。** 依存パッケージを入れた後はオフラインで実行できます。02・03では Transformers の Qwen4 MoE 実装を4層に縮小し、ランダムな重みから始めます。公開済みの学習済みモデルで回答を生成するのは04以降です。
+**Mac・Ubuntu・Windows のいずれでも、00 → 02 → 03 の順がおすすめです。** 依存パッケージを入れた後はオフラインで実行できます。02・03では Transformers の Qwen4 MoE 実装を4層に縮小し、ランダムな重みから始めます。公開済みの学習済みモデルで回答を生成するのは04以降です。
 
 ## まず動かす
 
 [uv](https://docs.astral.sh/uv/getting-started/installation/) を用意し、リポジトリのルートで実行します。Python 3.12 と全章共通の環境を uv が用意します。
 
-### Apple Silicon Mac / Ubuntu x86_64 CPU
+### Apple Silicon Mac / Ubuntu・Windows x64 の CPU
 
 ```sh
 uv sync --locked
@@ -19,18 +19,24 @@ uv run --locked python 03_training/src/train.py
 
 Mac は MPS が利用できる場合に自動選択します。00 で `MPS tensor OK` または `CPU tensor OK`、02 で4層の選択回数、03 で「空の色は → 青」などの予測を確認します。02・03 で高速化用のカーネルがないと表示されても、PyTorch の標準実装で続行できます。
 
-### Ubuntu x86_64 / NVIDIA CUDA 12.6
+### Windows x64 / Ubuntu x86_64 で NVIDIA GPU を使う
 
-CUDA 12.6 版の PyTorch に対応する GPU とドライバーが必要です。`nvidia-smi` で GPU を確認してから進みます。
+Windows は WSL を使わず PowerShell で実行できます。まず `nvidia-smi` で GPU 名とドライバーを確認します。以下の [PyTorch 2.12 の CUDA 版](https://dev-discuss.pytorch.org/t/introducing-cuda-13-2-and-deprecating-cuda-12-8-release-2-12/3337) から環境に合うものを **1つだけ** 選びます。
 
-```sh
-uv sync --locked --no-group cpu --group cu126
+| GPU とドライバー | 同期コマンド |
+| --- | --- |
+| CUDA 13.0 対応環境（GeForce RTX 50 シリーズなど） | `uv sync --locked --no-group cpu --group cu130` |
+| CUDA 12.6 対応環境（従来の GPU など） | `uv sync --locked --no-group cpu --group cu126` |
+
+同期後、以下のコマンドは PowerShell と Ubuntu で共通です。Windows で日本語をファイルにリダイレクトする場合は、先に PowerShell で `$env:PYTHONUTF8 = "1"` を設定してください。
+
+```powershell
 uv run --no-sync python 00_env_check/src/env_check.py --device cuda
 uv run --no-sync python 02_architecture/src/inspect_model.py --device cuda
 uv run --no-sync python 03_training/src/train.py --device cuda
 ```
 
-`CUDA tensor OK` を確認します。**CUDA 環境のまま各章を実行するときは、以降の `uv run --locked` を `uv run --no-sync` に置き換えてください。** 通常の `uv sync --locked` や `uv run --locked` は Ubuntu では CPU 版に戻ります。
+00 で GPU 名と `CUDA tensor OK` を確認します。失敗したら [環境確認の手順](00_env_check/README.md) を参照してください。**CUDA 環境のまま各章を実行するときは、以降の `uv run --locked` を `uv run --no-sync` に置き換えてください。** 通常の `uv sync --locked` や `uv run --locked` は Windows・Ubuntu では CPU 版に戻ります。
 
 ## 教材一覧
 
@@ -81,11 +87,18 @@ cmake --build build --config Release -j 4 --target llama-server
 export PATH="$PWD/build/bin:$PATH"
 ```
 
-サーバー用のターミナルで次を実行します。初回は重みを取得します。PyTorch の `cu126` グループとは独立に、llama.cpp 側のビルドと起動設定で GPU が決まります。
+Mac・Ubuntu ではサーバー用のターミナルで次を実行します。初回は重みを取得します。PyTorch の CUDA グループとは独立に、llama.cpp 側のビルドと起動設定で GPU が決まります。
 
 ```sh
 llama-server -hf ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M \
   --alias qwen4 --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl auto
+```
+
+Windows では [llama.cpp のリリース](https://github.com/ggml-org/llama.cpp/releases) から GPU とドライバーに対応する Windows x64 の CUDA 版と、同じリリースの対応する CUDA DLL を取得します。DLL を `llama-server.exe` と同じフォルダーに展開し、そのフォルダーで PowerShell を開きます。1行目で NVIDIA GPU が表示されることを確認してから起動してください。
+
+```powershell
+.\llama-server.exe --list-devices
+.\llama-server.exe -hf ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M --alias qwen4 --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl auto
 ```
 
 CPU のみなら `-ngl 0` を指定します。起動ログで Metal / CUDA への配置と、07 を使う場合は画像用の mmproj の読み込みを確認します。自動取得されない場合は配布ページの `mmproj-Qwen4-35B-A3B-Q8_0.gguf` を取得し、起動引数に `--mmproj ファイルのパス` を追加してください。
@@ -102,7 +115,7 @@ ssh -N -L 8080:127.0.0.1:8080 user@gpu-host
 
 ### 接続を試す
 
-別のターミナルでリポジトリのルートに移動します。既定のローカル接続なら次でモデル名と回答を確認できます。
+別のターミナルでリポジトリのルートに移動します。既定のローカル接続なら次でモデル名と回答を確認できます。Windows PowerShell では `curl` を `curl.exe` に置き換えます。
 
 ```sh
 curl -fsS http://127.0.0.1:8080/v1/models
@@ -115,7 +128,9 @@ uv run --locked python 04_chat/src/chat.py "日本語で一言、自己紹介し
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-テストは CPU の小型モデルと模擬 HTTP 応答を使います。[GitHub Actions](.github/workflows/tests.yml) では macOS と Ubuntu でテストし、Ubuntu で CUDA 版の依存解決も確認します。作成時に Apple Silicon の CPU・MPS で 00・02・03、同じ Mac で 01 の取得と再利用を確認しました。Ubuntu の CPU・CUDA 版は uv の dry-run まで確認しています。実機での Ubuntu・CUDA 実行と、学習済みの大規模モデルを使ったサーバー推論は未検証です。
+CUDA 版を同期済みなら `uv run --no-sync python -m unittest discover -s tests -v` でテストします。GPU を認識すると CPU と模擬 HTTP 応答のテストに加えて、CUDA 上で 00・02・03 を実行し、学習で損失が下がることを確認します。GPU を認識しない場合は CUDA テストだけがスキップされます。
+
+[GitHub Actions](.github/workflows/tests.yml) には macOS・Ubuntu・Windows の CPU テストと、Ubuntu・Windows の CUDA 版2種類の依存解決チェックを設定しています。作成時に Apple Silicon の CPU・MPS で 00・02・03、同じ Mac で 01 の取得と再利用を確認しました。Windows・Ubuntu 向けは uv の dry-run で CPU・CUDA 12.6・13.0 の選択を確認しました。Windows・Ubuntu・CUDA 実機および大規模モデルのサーバー推論は未検証です。
 
 共通処理は [デバイス選択](src/qwen4_demo/device.py)、[小型モデルの構成](src/qwen4_demo/tiny.py)、[推論リクエスト](src/qwen4_demo/chat.py) に分けています。章立てと環境管理は [hf-learning](https://github.com/StripeDog1013/hf-learning) と [pointcloud-llm-learning](https://github.com/StripeDog1013/pointcloud-llm-learning) を参考にしました。
 
