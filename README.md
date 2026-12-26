@@ -103,11 +103,43 @@ llama-server -hf ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M \
   --alias qwen4 --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl auto
 ```
 
-Windows では [llama.cpp のリリース](https://github.com/ggml-org/llama.cpp/releases) から GPU とドライバーに対応する Windows x64 の CUDA 版と、同じリリースの対応する CUDA DLL を取得します。DLL を `llama-server.exe` と同じフォルダーに展開し、そのフォルダーで PowerShell を開きます。1行目で NVIDIA GPU が表示されることを確認してから起動してください。
+### Windows で 04〜08 のサーバーを起動する
+
+セットアップ済みなら、リポジトリのルートで PowerShell を開き、[起動スクリプト](scripts/Start-Qwen4.ps1) を実行します。ローカルに保存した Qwen4 と画像用モデルを読み込みます。
+
+```powershell
+.\scripts\Start-Qwen4.ps1
+```
+
+既定では利用可能な GPU に合わせてモデルを配置し、残りをメインメモリに置きます。1枚に限定する例は `.\scripts\Start-Qwen4.ps1 -Device CUDA1` です。GPU 名は `llama-server.exe --list-devices` で確認できます。モデルの読み込みが終わったら、別の PowerShell で接続を試します。
+
+```powershell
+curl.exe -fsS http://127.0.0.1:8080/health
+uv run --no-sync python 04_chat/src/chat.py "日本語で一言、自己紹介してください。"
+uv run --no-sync python 07_vision/src/describe.py
+```
+
+サーバーは `127.0.0.1:8080` で待ち受けます。5分間リクエストがないとモデルを解放し、次のリクエスト時に再読み込みします。終了するにはサーバー側で Ctrl+C を押します。
+
+#### Windows の初回セットアップ
+
+1. [llama.cpp b13368](https://github.com/ggml-org/llama.cpp/releases/tag/b13368) の `llama-b13368-bin-win-cuda-13.5-x64.zip` と `cudart-llama-bin-win-cuda-13.5-x64.zip` を取得し、両方を `$env:LOCALAPPDATA\Programs\llama.cpp\b13368` に展開します。CUDA 13.5 に対応していない場合はドライバーに合わせて同じリリースの CUDA 12.4 版と対応 DLL を選びます。
+2. 共通の Python 環境を同期した後、下記を実行します。[GGUF 配布元](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF/tree/main) から Q4_K_M の3分割ファイルと画像用の mmproj（合計約33.5 GB）を取得します。
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\llama.cpp\b13368\llama-server.exe" --list-devices
+.\.venv\Scripts\hf.exe download ggml-org/Qwen4-35B-A3B-GGUF --include "Qwen4-35B-A3B-Q4_K_M-*.gguf" --include "mmproj-Qwen4-35B-A3B-Q8_0.gguf" --local-dir "$HOME\Models\Qwen4-35B-A3B-GGUF"
+```
+
+保存先を変更した場合は、起動スクリプトの `-ServerPath` に `llama-server.exe` のパス、`-ModelDir` に GGUF が入ったフォルダーを指定します。
+
+### llama-server を直接起動する場合
+
+Windows でモデルを自動取得する場合は、`llama-server.exe` と対応する CUDA DLL を同じフォルダーに展開し、そこで次を実行します。上の手順で取得済みの場合は、二重ダウンロードを避けるため起動スクリプトを使ってください。
 
 ```powershell
 .\llama-server.exe --list-devices
-.\llama-server.exe -hf ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M --alias qwen4 --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl auto
+.\llama-server.exe -hf ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M --alias qwen4 --host 127.0.0.1 --port 8080 --cors-origins localhost --jinja -c 8192 -ngl auto
 ```
 
 04〜08 の GPU は [llama-server の起動引数](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) で選びます。`--list-devices` で使用したい GPU が `CUDA1` と表示されたら、起動コマンドに `--device CUDA1` を追加します。WSL では `llama-server --list-devices` で確認できます。
@@ -144,6 +176,8 @@ CUDA 版を同期済みなら `uv run --no-sync python -m unittest discover -s t
 [GitHub Actions](.github/workflows/tests.yml) には macOS・Ubuntu・Windows の CPU テストと、Ubuntu・Windows の CUDA 版2種類の依存解決チェックを設定しています。Apple Silicon の CPU・MPS で 00・02・03、同じ Mac で 01 の取得と再利用を確認しました。04 はローカルの llama.cpp で Qwen4 の4段階の推論設定のテンプレート展開と、既定の off での回答生成を確認しました。Windows・Ubuntu 向けは uv の dry-run で CPU・CUDA 12.6・13.0 の選択を確認しました。
 
 Windows 11 と WSL 2（Ubuntu 24.04）では CUDA 12.6 版の PyTorch で RTX 4070 Ti と RTX 4000 Ada を切り替え、両方の GPU で 00・02・03 の動作を確認しました。
+
+Windows 11 では llama.cpp b13368（CUDA 13.5 版）で両 GPU を使い、Qwen4-35B-A3B Q4_K_M と画像用 mmproj を読み込んで 04〜08 を実行しました。05 は `off` で2問、`low` で3問正解し、07 では左右の図形と色、08 ではカメラ3台の在庫照会を確認しました。
 
 共通処理は [デバイス選択](src/qwen4_demo/device.py)、[小型モデルの構成](src/qwen4_demo/tiny.py)、[推論リクエスト](src/qwen4_demo/chat.py) に分けています。章立てと環境管理は [hf-learning](https://github.com/StripeDog1013/hf-learning) と [pointcloud-llm-learning](https://github.com/StripeDog1013/pointcloud-llm-learning) を参考にしました。
 
