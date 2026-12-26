@@ -96,12 +96,26 @@ cmake --build build --config Release -j 4 --target llama-server
 export PATH="$PWD/build/bin:$PATH"
 ```
 
-Mac・Ubuntu ではサーバー用のターミナルで次を実行します。初回は重みを取得します。PyTorch の CUDA グループとは独立に、llama.cpp 側のビルドと起動設定で GPU が決まります。
+### Mac・Ubuntu で 04〜08 のサーバーを起動する
+
+サーバー用のターミナルでこのリポジトリのルートに戻り、[共通の起動スクリプト](scripts/start-qwen4.sh) を実行します。初回は llama.cpp が Q4_K_M と画像用の mmproj（合計約33.5 GB）を取得します。すでに GGUF を保存している場合は、初回から下の `--model-dir` を指定すると再ダウンロードを避けられます。
 
 ```sh
-llama-server -hf ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M \
-  --alias qwen4 --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl auto
+./scripts/start-qwen4.sh
 ```
+
+既定では llama.cpp が利用できる GPU（Mac では Metal、Ubuntu の NVIDIA GPU では CUDA）に合わせてモデルを配置します。PyTorch の CUDA グループとは独立です。GPU を指定する場合は `llama-server --list-devices` の名前を使います。
+
+| 目的 | 起動例 |
+| --- | --- |
+| 2枚目の NVIDIA GPU のみ使う | `./scripts/start-qwen4.sh --device CUDA1` |
+| CPU のみ使う | `./scripts/start-qwen4.sh --device none` |
+| 保存済みの Q4_K_M 3分割ファイルと mmproj を使う | `./scripts/start-qwen4.sh --model-dir "$HOME/Models/Qwen4-35B-A3B-GGUF"` |
+| PATH にない実行ファイルを使う | `./scripts/start-qwen4.sh --server-path "$HOME/llama.cpp/build/bin/llama-server"` |
+
+オプションは組み合わせられます。WSL から Windows 版と同じモデルを使う場合は、`--model-dir "/mnt/c/Users/ユーザー名/Models/Qwen4-35B-A3B-GGUF"` のユーザー名を置き換えて指定します。
+
+起動後は別のターミナルで [接続を試します](#接続を試す)。サーバーは `127.0.0.1:8080` で待ち受け、5分間リクエストがないとモデルを解放します。次のリクエストで再読み込みします。終了するには起動したターミナルで Ctrl+C を押します。
 
 ### Windows で 04〜08 のサーバーを起動する
 
