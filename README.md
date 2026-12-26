@@ -19,7 +19,13 @@ uv run --locked python 03_training/src/train.py
 
 Mac は MPS が利用できる場合に自動選択します。00 で `MPS tensor OK` または `CPU tensor OK`、02 で4層の選択回数、03 で「空の色は → 青」などの予測を確認します。02・03 で高速化用のカーネルがないと表示されても、PyTorch の標準実装で続行できます。
 
-### Windows x64 / Ubuntu x86_64 で NVIDIA GPU を使う
+### Windows x64 / Ubuntu x86_64（WSL 2 を含む）で NVIDIA GPU を使う
+
+Windows と WSL で同じフォルダーを開く場合は、WSL のシェルを開くたびに **最初の uv コマンドより前に** 次を実行します。Windows の `.venv` を維持したまま、WSL 専用の仮想環境を使えます。初回は各環境で下の同期コマンドを実行してください。
+
+```sh
+export UV_PROJECT_ENVIRONMENT="$HOME/.venvs/qwen4-demo"
+```
 
 Windows は WSL を使わず PowerShell で実行できます。まず `nvidia-smi` で GPU 名とドライバーを確認します。以下の [PyTorch 2.12 の CUDA 版](https://dev-discuss.pytorch.org/t/introducing-cuda-13-2-and-deprecating-cuda-12-8-release-2-12/3337) から環境に合うものを **1つだけ** 選びます。
 
@@ -31,12 +37,15 @@ Windows は WSL を使わず PowerShell で実行できます。まず `nvidia-s
 同期後、以下のコマンドは PowerShell と Ubuntu で共通です。Windows で日本語をファイルにリダイレクトする場合は、先に PowerShell で `$env:PYTHONUTF8 = "1"` を設定してください。
 
 ```powershell
-uv run --no-sync python 00_env_check/src/env_check.py --device cuda
-uv run --no-sync python 02_architecture/src/inspect_model.py --device cuda
-uv run --no-sync python 03_training/src/train.py --device cuda
+uv run --no-sync python 00_env_check/src/env_check.py --list-gpus
+uv run --no-sync python 00_env_check/src/env_check.py --device cuda:0
+uv run --no-sync python 02_architecture/src/inspect_model.py --device cuda:0
+uv run --no-sync python 03_training/src/train.py --device cuda:0
 ```
 
-00 で GPU 名と `CUDA tensor OK` を確認します。失敗したら [環境確認の手順](00_env_check/README.md) を参照してください。**CUDA 環境のまま各章を実行するときは、以降の `uv run --locked` を `uv run --no-sync` に置き換えてください。** 通常の `uv sync --locked` や `uv run --locked` は Windows・Ubuntu では CPU 版に戻ります。
+00・02・03 は `--device cuda:N` で GPU を1枚選べます。たとえば `--list-gpus` で `cuda:0` が RTX 4070 Ti、`cuda:1` が RTX 4000 Ada と表示されたら、後者には `--device cuda:1` を指定します。番号は環境ごとに確認してください。`--device cuda` は従来どおり既定の CUDA GPU を使います。
+
+00 で GPU 名と `CUDA:0 tensor OK` を確認します。失敗したら [環境確認の手順](00_env_check/README.md) を参照してください。**CUDA 環境のまま各章を実行するときは、以降の `uv run --locked` を `uv run --no-sync` に置き換えてください。** 通常の `uv sync --locked` や `uv run --locked` は Windows・Ubuntu では CPU 版に戻ります。
 
 ## 教材一覧
 
@@ -101,6 +110,8 @@ Windows では [llama.cpp のリリース](https://github.com/ggml-org/llama.cpp
 .\llama-server.exe -hf ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M --alias qwen4 --host 127.0.0.1 --port 8080 --jinja -c 8192 -ngl auto
 ```
 
+04〜08 の GPU は [llama-server の起動引数](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) で選びます。`--list-devices` で使用したい GPU が `CUDA1` と表示されたら、起動コマンドに `--device CUDA1` を追加します。WSL では `llama-server --list-devices` で確認できます。
+
 CPU のみなら `-ngl 0` を指定します。起動ログで Metal / CUDA への配置と、07 を使う場合は画像用の mmproj の読み込みを確認します。自動取得されない場合は配布ページの `mmproj-Qwen4-35B-A3B-Q8_0.gguf` を取得し、起動引数に `--mmproj ファイルのパス` を追加してください。
 
 ### 別のサーバーを使う
@@ -130,7 +141,9 @@ uv run --locked python -m unittest discover -s tests -v
 
 CUDA 版を同期済みなら `uv run --no-sync python -m unittest discover -s tests -v` でテストします。GPU を認識すると CPU と模擬 HTTP 応答のテストに加えて、CUDA 上で 00・02・03 を実行し、学習で損失が下がることを確認します。GPU を認識しない場合は CUDA テストだけがスキップされます。
 
-[GitHub Actions](.github/workflows/tests.yml) には macOS・Ubuntu・Windows の CPU テストと、Ubuntu・Windows の CUDA 版2種類の依存解決チェックを設定しています。Apple Silicon の CPU・MPS で 00・02・03、同じ Mac で 01 の取得と再利用を確認しました。04 はローカルの llama.cpp で Qwen4 の4段階の推論設定のテンプレート展開と、既定の off での回答生成を確認しました。Windows・Ubuntu 向けは uv の dry-run で CPU・CUDA 12.6・13.0 の選択を確認しました。Windows・Ubuntu・CUDA 実機での実行は未検証です。
+[GitHub Actions](.github/workflows/tests.yml) には macOS・Ubuntu・Windows の CPU テストと、Ubuntu・Windows の CUDA 版2種類の依存解決チェックを設定しています。Apple Silicon の CPU・MPS で 00・02・03、同じ Mac で 01 の取得と再利用を確認しました。04 はローカルの llama.cpp で Qwen4 の4段階の推論設定のテンプレート展開と、既定の off での回答生成を確認しました。Windows・Ubuntu 向けは uv の dry-run で CPU・CUDA 12.6・13.0 の選択を確認しました。
+
+Windows 11 と WSL 2（Ubuntu 24.04）では CUDA 12.6 版の PyTorch で RTX 4070 Ti と RTX 4000 Ada を切り替え、両方の GPU で 00・02・03 の動作を確認しました。
 
 共通処理は [デバイス選択](src/qwen4_demo/device.py)、[小型モデルの構成](src/qwen4_demo/tiny.py)、[推論リクエスト](src/qwen4_demo/chat.py) に分けています。章立てと環境管理は [hf-learning](https://github.com/StripeDog1013/hf-learning) と [pointcloud-llm-learning](https://github.com/StripeDog1013/pointcloud-llm-learning) を参考にしました。
 

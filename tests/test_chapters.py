@@ -1,5 +1,6 @@
 """全章を学習済み重みやサーバーなしで検証する。"""
 
+import argparse
 import base64
 import io
 import json
@@ -7,13 +8,15 @@ import runpy
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 import torch
 from PIL import Image
+
+from qwen4_demo.device import parse_device
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,6 +43,41 @@ def response(content="", *, calls=None, finish="stop"):
     )
 
 
+class DeviceTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch("torch.cuda.is_available", return_value=True))
+        self.enterContext(patch("torch.cuda.device_count", return_value=2))
+
+    def test_list_gpus(self):
+        output = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["demo", "--list-gpus"]),
+            patch("torch.cuda.get_device_name", side_effect=["GPU A", "GPU B"]),
+            redirect_stdout(output),
+            self.assertRaises(SystemExit) as exit_code,
+        ):
+            parse_device(argparse.ArgumentParser())
+        self.assertEqual(exit_code.exception.code, 0)
+        self.assertIn("cuda:0  GPU A", output.getvalue())
+        self.assertIn("cuda:1  GPU B", output.getvalue())
+
+    def test_cuda_index(self):
+        with patch.object(sys, "argv", ["demo", "--device", "cuda:1"]):
+            self.assertEqual(parse_device(argparse.ArgumentParser()).device, "cuda:1")
+
+    def test_invalid_cuda_index(self):
+        for device in ("cuda:2", "cuda:-1", "cuda:x"):
+            with self.subTest(device=device):
+                with (
+                    patch.object(sys, "argv", ["demo", "--device", device]),
+                    redirect_stderr(io.StringIO()) as error,
+                    self.assertRaises(SystemExit) as exit_code,
+                ):
+                    parse_device(argparse.ArgumentParser())
+                self.assertEqual(exit_code.exception.code, 2)
+                self.assertIn("--list-gpus", error.getvalue())
+
+
 class LocalTests(unittest.TestCase):
     def test_cpu(self):
         self.assertIn("CPU tensor OK", run_chapter(0, "--device", "cpu"))
@@ -49,6 +87,14 @@ class LocalTests(unittest.TestCase):
         self.assertIn("CUDA tensor OK", run_chapter(0, "--device", "cuda"))
         self.assertIn("device cuda", run_chapter(2, "--device", "cuda"))
         self.check_training("cuda")
+
+    @unittest.skipUnless(torch.cuda.device_count() >= 2, "CUDA GPU が2枚必要です")
+    def test_second_gpu(self):
+        out = run_chapter(0, "--device", "cuda:1")
+        self.assertIn(f"cuda:1  {torch.cuda.get_device_name(1)}", out)
+        self.assertIn("CUDA:1 tensor OK", out)
+        self.assertIn("device cuda:1", run_chapter(2, "--device", "cuda:1"))
+        self.check_training("cuda:1")
 
     def test_tokenizer_download_scope(self):
         with (
